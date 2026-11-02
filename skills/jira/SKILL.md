@@ -66,7 +66,30 @@ Every ticket description consists of exactly these sections, in this order:
 | `【背景／目的】` | **Required.** What is happening and why it is worth doing, in language a non-engineer can follow, then the goal in one sentence. For a Bug: 預期行為 vs 實際行為 + 重現步驟. | 2–4 短段落 |
 | `【待確認事項】` | **Optional — only when blocked on someone else's answer.** One lead-in line naming who should answer, then a `tasks` checklist of just the decisions that actually block the work. | ≤ 3 項 |
 | `【實作方式】` | **Required.** The approach as short bullets — one bullet per change, saying what changes and what it achieves. | 2–4 bullets |
-| `【影響範圍】` | **Required.** Who and what is affected: services/environments, DB & deployment risk, compatibility, what QA should verify. | 3–5 bullets |
+| `【影響範圍】` | **Required.** Who and what is affected: services/environments, DB & deployment risk, compatibility, and one `QA 驗證：` bullet (see 〈QA 驗證方式〉 below). | 3–5 bullets |
+
+### QA 驗證方式 — design the ticket to be verifiable
+
+The `QA 驗證：` bullet decides whether the ticket can pass, so settle it while
+writing the ticket, before any code exists. Every step must be one QA can do
+**alone on STG with the access QA already has**:
+
+- 操作前台、登入網頁或後台畫面
+- 呼叫 API 看回應
+- 在 Datadog 查 log 或指標
+
+Test data comes from the product's own flows (註冊、登入、綁定、後台設定). STG and
+PROD have no DB write access, so a step that edits the DB turns into an SRE request
+and does not count as a verification step.
+
+When the change has no surface QA can observe (cronjob, backfill, internal routing,
+an outbound call to a client), create one: add a bullet to 【實作方式】 naming the log
+line or metric that shows the result — which event, which fields (non-PII
+identifiers and counts only) — and write the QA bullet as what to search for and
+what it should show.
+
+Format: `QA 驗證：在哪裡做什麼 → 應看到什麼`, e.g.
+`QA 驗證：在 STG 觸發 <cronjob>，於 Datadog 搜尋實作方式列出的 <log 事件> → 應看到處理筆數 > 0，且無 error log。`
 
 **A ticket is a decision aid, not an engineering report.** Aim for something a
 PM can read in under a minute. Keep OUT of the ticket (it belongs in the MR, the
@@ -179,8 +202,8 @@ to a QA colleague at their desk — screens, buttons, what the user sees, in 繁
 - **Solution** — bullets:
   - 修正內容：what behaves differently now.
   - 影響範圍：what else this touches, and what it deliberately does not.
-  - 驗證方式：steps QA can perform on screen or via the backstage, with the expected
-    result.
+  - 驗證方式：steps QA can perform alone, within the same bound as 〈QA 驗證方式〉
+    above, with the expected result.
   - the MR link (`gama-auth !973`) — that is where function names, SQL, file paths and
     test names live.
 
