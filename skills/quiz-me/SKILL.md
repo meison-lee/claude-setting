@@ -1,6 +1,6 @@
 ---
 name: quiz-me
-description: Use when the author is about to open or update an MR (including through /mr, in any repo), or wants to check they can explain a feature to a reviewer — for the current branch or a merged ticket.
+description: Use when the author is about to open or update an MR (including through gama-be:create-mr or a repo /mr, in any repo), or wants to check they can explain a feature to a reviewer — for the current branch or a merged ticket.
 ---
 
 # Quiz me
