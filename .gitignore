@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+skills/synced/
+skills/.trash/
+.DS_Store

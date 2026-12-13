@@ -28,5 +28,4 @@ link skills
 chmod +x "$REPO/statusline-command.sh" "$REPO/tab-title.sh"
 
 echo
-echo "Done. Plugins are installed per-machine — in Claude Code run:"
-echo "  /plugin  ->  install superpowers, gopls-lsp, datadog (claude-plugins-official)"
+echo "Done. Plugins are installed per-machine — see README.md (New machine setup)."
