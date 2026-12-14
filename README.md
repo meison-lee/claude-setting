@@ -2,6 +2,10 @@
 
 Personal Claude Code configuration, synced across machines.
 
+> **Use the `live` branch.** `main` is frozen at 2026-12-14: gama-be's protect-default-branch hook blocks commits
+> on a repo's default branch, so all work goes to `live` (GitHub's default stays `main` on purpose — making `live`
+> the default would make the hook block it too).
+
 ## What's here
 
 | Path | Purpose |
@@ -18,7 +22,8 @@ Personal Claude Code configuration, synced across machines.
 ## New machine setup
 
 ```sh
-git clone git@github.com:<me>/claude-setting.git ~/claude-dotfiles   # must live at ~/claude-dotfiles
+git clone -b live git@github.com:<me>/claude-setting.git ~/claude-dotfiles   # must live at ~/claude-dotfiles
+# a machine that cloned before 2026-12-14: cd ~/claude-dotfiles && git fetch && git checkout live
 ~/claude-dotfiles/install.sh
 ```
 

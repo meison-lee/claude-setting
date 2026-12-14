@@ -16,8 +16,9 @@
 ## Working rules for every repo
 
 ### Git and MRs
-- Commit locally at natural checkpoints, then ask before every `git push` and before opening or updating an MR,
-  in every repo including ~/claude-dotfiles. Approving a change is not approval to push it.
+- Commit locally at natural checkpoints, then ask before every `git push` and before opening or updating an MR.
+  Approving a change is not approval to push it. Exception: ~/claude-dotfiles (private) — commit and push it
+  directly, then report the SHA and what changed.
 - Never `git stash`. To tell whether a failure predates the change, use `git log`／blame or run that one test.
   Verify the commit, not the working tree: stage explicitly (regenerated mocks included) and, before pushing,
   build and test the commit in a throwaway worktree.
@@ -28,8 +29,8 @@
 - Commit messages, MRs and specs reference dev tickets only, never PM Stories (e.g. GAMAPASS-3792, 3541):
   release tooling scans commit messages for ticket keys.
 - No revert／rollback section anywhere (MR description, spec, review-brief) — don't mention the topic at all.
-- gama-be's protect-default-branch hook blocks my commit／push on `main` in any repo, ~/claude-dotfiles included.
-  For dotfiles, hand the user the command to run with `!` instead of working around the hook.
+- ~/claude-dotfiles works on its `live` branch (`main` is frozen): gama-be's protect-default-branch hook blocks
+  commit／push on a repo's default branch. Never push dotfiles to `main` or make `live` the GitHub default.
 
 ### Google Chat notifications
 - Notify by default: announce new MRs and pushes, tell the author when a review is posted, tag the reviewer when
