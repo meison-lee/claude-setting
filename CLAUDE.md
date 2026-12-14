@@ -37,15 +37,14 @@
 - Send only through the gama-be notifier; never hand-build a webhook payload. Webhook posts cannot be edited or
   recalled: check the target MR before sending and never resend on a slow run.
 
-### Go code navigation (gopls)
-- In Go repos, reach for gopls before grep when the question is about code structure:
-  - who calls X／what X calls → LSP `incomingCalls`／`outgoingCalls`
-  - implementations of an interface → LSP `goToImplementation` (ignore `generate/mock/`)
-  - all references to a symbol, its type or doc → LSP `findReferences`／`hover`
-  - a package's exported API, a file's dependencies → gopls MCP `go_package_api`／`go_file_context`
-  - renaming a symbol → gopls MCP `go_rename_symbol`, then build
+### Go code navigation (LSP)
+- In Go repos, reach for the `LSP` tool (gopls) before grep when the question is about code structure:
+  find a symbol by name → `workspaceSymbol`; who calls X／what X calls → `incomingCalls`／`outgoingCalls`;
+  implementations of an interface → `goToImplementation` (ignore `generate/mock/`); references, type or doc →
+  `findReferences`／`hover`; a file's outline → `documentSymbol`.
+- Renames: `gopls rename -w <file>:<line>:<col> <NewName>`, then build. Vulnerabilities: `govulncheck ./...`.
 - grep stays right for strings, log messages, SQL, config keys and non-Go files.
-- Both are deferred tools: load them with ToolSearch (`select:LSP`, `+gopls`) first.
+- `LSP` is a deferred tool: load it with ToolSearch (`select:LSP`) first.
 
 ### Data safety
 - Never query STG or PROD data, read-only included; DEV and TEST are fine. For STG/PROD questions, reason from code
