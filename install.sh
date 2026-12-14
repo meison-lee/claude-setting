@@ -21,6 +21,7 @@ link() {
 }
 
 link settings.json
+link CLAUDE.md
 link statusline-command.sh
 link tab-title.sh
 link skills

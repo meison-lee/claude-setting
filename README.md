@@ -6,12 +6,13 @@ Personal Claude Code configuration, synced across machines.
 
 | Path | Purpose |
 |---|---|
+| `CLAUDE.md` | Global personal instructions loaded in every session: MR/Jira skills to run, and the cross-repo working rules (git/MR, Google Chat, data safety, docs and naming) |
 | `settings.json` | Model and per-model effort, enabled plugins, hooks (tab titles, proto auto-format, done-notification, settings re-link), statusline wiring |
 | `statusline-command.sh` | Custom statusline: dir, branch, model, ctx %, session cost, 5h/7d usage (health-colored) |
 | `tab-title.sh` | Terminal tab title hook: state emoji + repo + task/`/rename` name |
 | `hooks/relink-settings.sh` | SessionStart hook: if Claude Code replaced the `settings.json` link with a real file, copies it back here and re-links it (see below) |
 | `skills/` | Personal skills (`/jira`, `/review-brief`, `/quiz-me`, `/respond-to-review`, `/gchat-bridge`, …) |
-| `install.sh` | Symlinks `settings.json`, the two scripts and `skills/` into `~/.claude/` (re-runnable) |
+| `install.sh` | Symlinks `settings.json`, `CLAUDE.md`, the two scripts and `skills/` into `~/.claude/` (re-runnable) |
 | `.gitignore` | Keeps out Python caches and the Claude app's synced built-in skills |
 
 ## New machine setup
