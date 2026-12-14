@@ -71,11 +71,9 @@
     "command": "bash ~/.claude/statusline-command.sh"
   },
   "enabledPlugins": {
-    "datadog@claude-plugins-official": true,
     "gopls-lsp@claude-plugins-official": true,
     "superpowers@claude-plugins-official": true,
     "postman@claude-plugins-official": true,
-    "claude-md-management@claude-plugins-official": true,
     "gama-be@gama-be": true
   },
   "effortLevel": "high",

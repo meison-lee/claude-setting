@@ -24,7 +24,9 @@ git clone git@github.com:<me>/claude-setting.git ~/claude-dotfiles   # must live
 
 Then inside Claude Code, install plugins (per-machine; `settings.json` only records which are enabled):
 
-- `/plugin` → from `claude-plugins-official`: **superpowers**, **gopls-lsp**, **datadog**, **postman**, **claude-md-management**
+- `/plugin` → from `claude-plugins-official`: **superpowers**, **gopls-lsp**, **postman**
+- gopls MCP (user scope, used alongside gopls-lsp): `claude mcp add --scope user gopls -- gopls mcp`
+- Datadog comes from the claude.ai Datadog connector (account level), not a plugin
 - **gama-be** (team plugin): `/plugin marketplace add https://gitlab.gamania.com/gama-pass/backend/claude-plugins.git`,
   then install `gama-be`. Opening a gama-* repo also offers it, through that repo's `.claude/settings.json`.
 
