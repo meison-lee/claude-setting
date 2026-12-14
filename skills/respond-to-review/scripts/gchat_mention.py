@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Tag one GitLab user in an MR's Google Chat thread.
 
-Usage (run from the MR's repo checkout, whose .env holds the webhook and GCHAT_USER_* lines):
+Usage (run from the MR's repo checkout or worktree; the webhook and GCHAT_USER_* come from the exported
+environment, i.e. ~/.zshrc, and a .env in the checkout, if any, overrides them):
   gchat_mention.py --mr 483 --user reverchen --note <gitlab note url> \
       --point "atlas.sum 衝突::已 merge origin/main 並重新 hash，commit e27ffd9c" \
       --point "init.sql 註解::改為只講 open_id／base_email"                       # dry run
@@ -12,7 +13,8 @@ notify-mr.sh: header "Review reply — <repo>" / "MR !<iid> · <ticket>", one bo
 and "Open reply" / "Open MR" buttons.
 
 Resolution, all of which must hold or nothing is sent:
-  - .env maps GCHAT_USER_<user> to users/<digits>, and no other username maps to the same ID
+  - the environment (or .env) maps GCHAT_USER_<user> to user/<digits>, users/<digits> or <digits>, and no other
+    username maps to the same ID
   - the MR has a "gchat-thread:" note, and its space is the webhook's space
 Exit codes: 0 ok (dry run printed / sent), 2 bad input or env, 3 NOT SURE (ask the user), 4 send failed.
 Never prints the webhook URL.
@@ -37,16 +39,29 @@ def fail(code, msg):
     sys.exit(code)
 
 
+def is_chat_key(key):
+    return key == "GOOGLE_CHAT_WEBHOOK_URL" or key.startswith("GCHAT_USER_")
+
+
 def load_env(path):
-    env = {}
-    if not os.path.isfile(path):
-        fail(2, f"no .env at {path}")
-    with open(path) as f:
-        for line in f:
-            m = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$", line)
-            if m:
-                env[m.group(1)] = m.group(2).strip("'\"")
+    """Exported environment first (keys live in ~/.zshrc), then a .env in the checkout, if any, overrides them.
+
+    Same order as the gama-be notify-mr.sh, so worktrees without a .env still work. Only the Chat keys are read.
+    """
+    env = {k: v for k, v in os.environ.items() if is_chat_key(k)}
+    if os.path.isfile(path):
+        with open(path) as f:
+            for line in f:
+                m = re.match(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$", line)
+                if m and is_chat_key(m.group(1)):
+                    env[m.group(1)] = m.group(2).strip("'\"")
     return env
+
+
+def chat_id_of(raw):
+    """user/<id>, users/<id> or <id> -> users/<id>; anything else is returned unchanged and fails validation."""
+    num = raw.removeprefix("users/").removeprefix("user/")
+    return f"users/{num}" if num.isdigit() else raw
 
 
 def glab_json(path):
@@ -98,19 +113,20 @@ def main():
     env = load_env(os.path.join(os.getcwd(), ".env"))
     webhook = env.get("GOOGLE_CHAT_WEBHOOK_URL", "")
     if not webhook:
-        fail(2, "GOOGLE_CHAT_WEBHOOK_URL missing in .env")
+        fail(2, "GOOGLE_CHAT_WEBHOOK_URL is neither exported nor in .env (source ~/.zshrc?)")
 
     # Identity: exact username key, well-formed ID, ID not shared with another username.
-    key = f"GCHAT_USER_{args.user}"
+    # Key naming matches notify-mr.sh: every character outside [A-Za-z0-9_] becomes "_".
+    key = "GCHAT_USER_" + re.sub(r"[^A-Za-z0-9_]", "_", args.user)
     raw = env.get(key, "")
     if not raw:
         known = sorted(k.removeprefix("GCHAT_USER_") for k in env if k.startswith("GCHAT_USER_"))
-        fail(3, f"NOT SURE: no {key} in .env (mapped: {', '.join(known) or 'none'}) — ask the user who this is")
-    chat_id = "users/" + raw.removeprefix("users/").removeprefix("user/")
+        fail(3, f"NOT SURE: no {key} exported or in .env (mapped: {', '.join(known) or 'none'})"
+                " — ask the user who this is")
+    chat_id = chat_id_of(raw)
     if not re.fullmatch(r"users/\d+", chat_id):
-        fail(3, f"NOT SURE: {key} is not users/<digits> — ask the user")
-    owners = [k for k, v in env.items() if k.startswith("GCHAT_USER_") and
-              "users/" + v.removeprefix("users/").removeprefix("user/") == chat_id]
+        fail(3, f"NOT SURE: {key} is not user/<digits>, users/<digits> or <digits> — ask the user")
+    owners = [k for k, v in env.items() if k.startswith("GCHAT_USER_") and chat_id_of(v) == chat_id]
     if len(owners) > 1:
         fail(3, f"NOT SURE: {chat_id} is mapped by {', '.join(owners)} — ask the user which is right")
 

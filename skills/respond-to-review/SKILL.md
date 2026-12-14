@@ -44,7 +44,9 @@ reviewer has a point-by-point reply on their thread, and the reviewer is tagged 
 
 ### 5. Tag the reviewer in Chat
 
-Run from the MR's repo checkout (its `.env` holds the webhook and the `GCHAT_USER_<gitlab username>` table):
+Run from the MR's repo checkout or its worktree. The webhook and the `GCHAT_USER_<gitlab username>` table come from the
+exported environment (`~/.zshrc`; `source ~/.zshrc` if a shell can't see them); a `.env` in the checkout, if present,
+overrides them — the same order as gama-be's notify-mr.sh. In the key, characters outside `[A-Za-z0-9_]` become `_`.
 
 ```
 python3 -I ~/.claude/skills/respond-to-review/scripts/gchat_mention.py --mr <iid> --user <gitlab username> \
@@ -72,7 +74,7 @@ question to the user (AskUserQuestion, naming the GitLab username, GitLab name a
 Sure means all of:
 
 - The person to tag is the **author of the note** you are answering (`author.username`), not someone named in it.
-- `.env` maps exactly that username (the script exits 3 "NOT SURE" otherwise: missing key, malformed ID, or one ID
+- The environment (or `.env`) maps exactly that username (the script exits 3 "NOT SURE" otherwise: missing key, malformed ID, or one ID
   shared by two usernames).
 - The script's GitLab name is the person you expect: two people can share a first name (`jimmylu` 呂啟銘 vs
   `jimmychen` 陳在霆), so compare the full name, never the first word.
@@ -81,5 +83,5 @@ Ask instead of sending when any fails, and for an unmapped user offer the verifi
 on an MR **they authored** mentions them; read its `USER_MENTION` with the Chat API
 (`spaces/<space>/messages`, `filter=thread.name = "<their gchat-thread>"`, token from
 `gcloud auth application-default print-access-token`, `x-goog-user-project` from `~/.claude/gchat-bridge/config.json`).
-Add the new `GCHAT_USER_<username>=users/<id>` line to `.env` in both gama-auth and gama-api-gateway only after the
-user confirms. A display-name match alone is a guess, never a mapping.
+Ask the user to add the new `export GCHAT_USER_<username>=users/<id>` line to `~/.zshrc` only after they confirm the
+mapping. A display-name match alone is a guess, never a mapping.
