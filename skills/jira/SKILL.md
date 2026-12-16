@@ -1,6 +1,6 @@
 ---
 name: jira
-description: Use when reading a Jira ticket by key (requirements, AC, comments), when creating a new ticket / rewriting a ticket description, or when filling a Bug's Root Cause / Solution after its fix, for the GAMAPASS project
+description: Use when reading a Jira ticket by key (requirements, AC, comments), when creating a new ticket / rewriting a ticket description, when setting a ticket's assignee or fix version, or when filling a Bug's Root Cause / Solution after its fix, for the GAMAPASS project
 allowed-tools: Bash, Write, Read, WebFetch
 ---
 
@@ -167,6 +167,37 @@ a comparison); prose and bullets remain the default for a decision aid.
   ]
 }
 ```
+
+## Assignee and fix version
+
+Set these only when the user asks for them; otherwise leave both keys out and the
+fields stay as they are. They work in every mode of `build_ticket.py` (create, description
+update, bug-fields):
+
+```json
+{
+  "assignee": "me",
+  "fix_versions": ["gamapass 20261223"]
+}
+```
+
+- `"assignee"`: `"me"`, an email, a display name or an accountId; `null` unassigns.
+  A name that matches no one, or more than one person, sends nothing and lists the
+  candidates: ask the user which one, do not pick.
+- `"fix_versions"`: a version name or a list of names. It **replaces** the ticket's fix
+  versions (`[]` clears them), so to add one, read the current ones first and send the
+  full list. An unknown name sends nothing and lists the project's unreleased versions:
+  show the user that list instead of guessing the closest date.
+
+To change only these fields on an existing ticket, send `"ticket"` plus these keys and
+nothing else. That PUTs only them and leaves the description untouched:
+
+```json
+{"ticket": "GAMAPASS-1234", "assignee": "me", "fix_versions": "gamapass 20261223"}
+```
+
+The dry-run looks both up in Jira (read-only) and prints `ASSIGNEE:` and `FIX VERSIONS:`
+with the resolved person and versions. Read those lines before sending.
 
 ## Closing out a Bug — Root Cause / Solution
 

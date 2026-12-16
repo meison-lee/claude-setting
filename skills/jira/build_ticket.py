@@ -5,6 +5,7 @@ Usage:
     python3 build_ticket.py ticket.json --dry-run   # render preview, touch nothing
     python3 build_ticket.py ticket.json             # create (no "ticket" key) or update (has "ticket")
     python3 build_ticket.py bug.json --overwrite    # bug-fields mode: replace a non-empty Root Cause / Solution
+    python3 build_ticket.py fields.json             # fields-only mode: set assignee / fix versions, nothing else
 
 Env: JIRA_BASE_URL, JIRA_EMAIL, JIRA_API_TOKEN
 
@@ -19,8 +20,28 @@ Ticket JSON schema
   "background":     [<block>, ...],  // 【背景／目的】 required
   "pending":        ["問題一", ...],  // 【待確認事項】 optional checklist, omit when nothing is blocked
   "implementation": [<block>, ...],  // 【實作方式】 required
-  "impact":         [<block>, ...]   // 【影響範圍】 required
+  "impact":         [<block>, ...],  // 【影響範圍】 required
+
+  "assignee":     "me",                    // optional, see "Assignee and fix versions"
+  "fix_versions": ["gamapass 20261111"]    // optional
 }
+
+Assignee and fix versions (optional, in every mode)
+---------------------------------------------------
+Set them only when the user asked for it; a key that is absent leaves the field alone.
+
+  "assignee":     "me" | an email | a display name | an accountId; null unassigns.
+                  Anything but "me" must match exactly one user who can be assigned
+                  in the project, otherwise nothing is sent and the candidates are listed.
+  "fix_versions": a version name or a list of names. It REPLACES the ticket's fix
+                  versions ([] clears them). Each name must already exist in the
+                  project, otherwise nothing is sent and the open versions are listed.
+
+Both are looked up in Jira (read-only) during --dry-run too, so the preview shows the
+person and versions that will be written.
+
+Fields-only mode: "ticket" plus one or both of these keys, with no description section
+and no bug field, PUTs only these fields. The description is left exactly as it was.
 
 Bug-fields mode (a Bug's Root Cause / Solution, never the description)
 ----------------------------------------------------------------------
@@ -58,6 +79,7 @@ import re
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 SECTIONS = [
@@ -344,6 +366,112 @@ def call(method, path, auth, base, body=None):
         raise SystemExit(1)
 
 
+# ---------------------------------------------------------------- assignee / fix versions
+
+EXTRA_KEYS = ("assignee", "fix_versions")
+
+
+def has_extras(spec):
+    return any(k in spec for k in EXTRA_KEYS)
+
+
+def project_of(spec):
+    if spec.get("ticket"):
+        return spec["ticket"].rsplit("-", 1)[0]
+    return spec.get("project", "GAMAPASS")
+
+
+def _user_label(u):
+    email = u.get("emailAddress")
+    return "%s <%s>" % (u.get("displayName"), email) if email else u.get("displayName")
+
+
+def resolve_assignee(want, spec, auth, base):
+    """Return (Jira field value, label for the preview)."""
+    if want is None:
+        return None, "(unassigned)"
+    if not isinstance(want, str) or not want.strip():
+        raise SystemExit("\"assignee\" must be \"me\", an email, a display name, "
+                         "an accountId, or null to unassign")
+    want = want.strip()
+    if want.lower() == "me":
+        me = call("GET", "/rest/api/3/myself", auth, base)
+        return {"accountId": me["accountId"]}, _user_label(me)
+
+    scope = ("issueKey=" + spec["ticket"]) if spec.get("ticket") \
+        else ("project=" + project_of(spec))
+    found = call("GET", "/rest/api/3/user/assignable/search?%s&maxResults=50&query=%s"
+                 % (scope, urllib.parse.quote(want)), auth, base)
+    found = [u for u in found if u.get("active", True)]
+    if not found:  # the search does not match on accountId
+        found = [u for u in call(
+            "GET", "/rest/api/3/user/assignable/search?%s&maxResults=50&accountId=%s"
+            % (scope, urllib.parse.quote(want)), auth, base) if u.get("active", True)]
+    exact = [u for u in found
+             if want.lower() in ((u.get("displayName") or "").lower(),
+                                 (u.get("emailAddress") or "").lower(),
+                                 (u.get("accountId") or "").lower())]
+    picked = exact if exact else found
+    if len(picked) != 1:
+        lines = "".join("\n  - %s (accountId %s)" % (_user_label(u), u["accountId"])
+                        for u in picked)
+        raise SystemExit("assignee \"%s\" matches %d assignable users in %s; nothing sent.%s"
+                         % (want, len(picked), project_of(spec), lines))
+    return {"accountId": picked[0]["accountId"]}, _user_label(picked[0])
+
+
+def resolve_fix_versions(want, spec, auth, base):
+    """Return (Jira field value, label for the preview)."""
+    names = [want] if isinstance(want, str) else want
+    if not isinstance(names, list) or not all(isinstance(n, str) and n.strip()
+                                              for n in names):
+        raise SystemExit("\"fix_versions\" must be a version name or a list of names")
+    if not names:
+        return [], "(none)"
+    project = project_of(spec)
+    versions = call("GET", "/rest/api/3/project/%s/versions" % project, auth, base)
+    by_name = {v["name"]: v for v in versions}
+    unknown = [n for n in names if n.strip() not in by_name]
+    if unknown:
+        open_names = [v["name"] for v in versions
+                      if not v.get("released") and not v.get("archived")]
+        raise SystemExit("fix version not found in %s: %s; nothing sent.\n"
+                         "Unreleased versions:%s"
+                         % (project, ", ".join(unknown),
+                            "".join("\n  - " + n for n in open_names) or " (none)"))
+    picked = [by_name[n.strip()] for n in names]
+    return [{"id": v["id"]} for v in picked], ", ".join(v["name"] for v in picked)
+
+
+def resolve_extras(spec):
+    """Look up assignee / fix versions (read-only) and print what will be written."""
+    if not has_extras(spec):
+        return {}
+    base, auth = env()
+    fields = {}
+    if "assignee" in spec:
+        fields["assignee"], label = resolve_assignee(spec["assignee"], spec, auth, base)
+        print("ASSIGNEE: %s" % label)
+    if "fix_versions" in spec:
+        fields["fixVersions"], label = resolve_fix_versions(
+            spec["fix_versions"], spec, auth, base)
+        print("FIX VERSIONS: %s (replaces the current ones)" % label)
+    return fields
+
+
+def run_fields_only(spec, dry):
+    print("UPDATE %s: only %s; description untouched"
+          % (spec["ticket"], ", ".join(k for k in EXTRA_KEYS if k in spec)))
+    fields = resolve_extras(spec)
+    if dry:
+        print("dry run — nothing sent")
+        return
+    base, auth = env()
+    call("PUT", "/rest/api/3/issue/" + spec["ticket"], auth, base, {"fields": fields})
+    print("UPDATED:", spec["ticket"])
+    print("URL:", base + "/browse/" + spec["ticket"])
+
+
 def run_bug_fields(spec, dry, overwrite):
     if not spec.get("ticket"):
         raise SystemExit("bug-fields mode requires \"ticket\"")
@@ -360,7 +488,9 @@ def run_bug_fields(spec, dry, overwrite):
             print("\n## %s (%s)" % (label, field_id))
             preview(spec, docs[field_id], header=False)
     print("UPDATE %s — only %s; description untouched"
-          % (spec["ticket"], ", ".join(docs)))
+          % (spec["ticket"],
+             ", ".join(list(docs) + [k for k in EXTRA_KEYS if k in spec])))
+    extra = resolve_extras(spec)
     if dry:
         print("dry run — nothing sent")
         return
@@ -372,7 +502,7 @@ def run_bug_fields(spec, dry, overwrite):
     if filled and not overwrite:
         raise SystemExit("already filled: %s — read it, then rerun with --overwrite "
                          "to replace it" % ", ".join(filled))
-    call("PUT", path, auth, base, {"fields": docs})
+    call("PUT", path, auth, base, {"fields": dict(docs, **extra)})
     print("UPDATED:", spec["ticket"])
     print("URL:", base + "/browse/" + spec["ticket"])
 
@@ -390,6 +520,11 @@ def main():
         run_bug_fields(spec, dry, "--overwrite" in sys.argv)
         return
 
+    if (spec.get("ticket") and has_extras(spec)
+            and not any(spec.get(k) for k, _ in SECTIONS)):
+        run_fields_only(spec, dry)
+        return
+
     missing = [k for k in ("background", "implementation", "impact")
                if not spec.get(k)]
     if missing:
@@ -398,13 +533,14 @@ def main():
 
     doc = build_doc(spec)
     preview(spec, doc)
+    extra = resolve_extras(spec)
     if dry:
         print("dry run — nothing sent")
         return
 
     base, auth = env()
     if spec.get("ticket"):
-        fields = {"description": doc}
+        fields = dict(extra, description=doc)
         if spec.get("summary"):  # optional on update — omit to keep the title
             fields["summary"] = spec["summary"]
         call("PUT", "/rest/api/3/issue/" + spec["ticket"], auth, base,
@@ -415,13 +551,13 @@ def main():
         if not spec.get("summary"):
             raise SystemExit("create requires \"summary\"")
         me = call("GET", "/rest/api/3/myself", auth, base)
-        out = call("POST", "/rest/api/3/issue", auth, base, {"fields": {
+        out = call("POST", "/rest/api/3/issue", auth, base, {"fields": dict(extra, **{
             "project": {"key": spec.get("project", "GAMAPASS")},
             "issuetype": {"name": spec.get("issuetype", "Task")},
             "reporter": {"id": me["accountId"]},
             "summary": spec["summary"],
             "description": doc,
-        }})
+        })})
         key = out["key"]
         print("CREATED:", key)
     print("URL:", base + "/browse/" + key)
